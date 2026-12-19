@@ -61,7 +61,7 @@ const (
 	PARA
 	HASTA
 	CON
-	PASO
+	PASO // contextual: lexed as an identifier, see parser.Word
 	FINPARA
 
 	REPETIR
@@ -132,7 +132,6 @@ var keywordMap map[string]Keyword = map[string]Keyword{
 	"repetir":         REPETIR,
 	"hasta":           HASTA,
 	"con":             CON,
-	"paso":            PASO,
 	"sin":             SIN,
 	"saltar":          SALTAR,
 	"esperar":         ESPERAR,

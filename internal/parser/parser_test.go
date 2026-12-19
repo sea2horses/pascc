@@ -176,3 +176,22 @@ func TestMissingEndInCRLFFilePointsAtLastToken(t *testing.T) {
 		t.Fatalf("EOF diagnostic should point at the last statement, got %+v", ds[0].Span)
 	}
 }
+
+func TestPasoIsUsableAsVariableName(t *testing.T) {
+	ctx := parseContext(t, "algoritmo demo\npaso <- 2\npara i <- 1 hasta 10 con paso paso hacer\n escribir paso\nfinpara\npara j <- 9 con paso -paso hasta 1\nfinpara\nfinalgoritmo\n")
+	p := Parser{Tokens: ctx.Tokens}
+	node, ds := p.Parse()
+	if len(ds) != 0 {
+		t.Fatalf("unexpected diagnostics: %v", ds)
+	}
+	main := node.(*ast.MainFunction)
+	if len(main.Stmts) != 3 {
+		t.Fatalf("got %d statements", len(main.Stmts))
+	}
+	for _, i := range []int{1, 2} {
+		loop, ok := main.Stmts[i].(*ast.For)
+		if !ok || loop.Step == nil {
+			t.Fatalf("statement %d: expected Para with a step, got %#v", i, main.Stmts[i])
+		}
+	}
+}

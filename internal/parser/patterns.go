@@ -91,6 +91,21 @@ func Kw(expected lexer.Keyword) Pattern[lexer.Keyword] {
 	})
 }
 
+// Word matches a contextual keyword: a word that is only special in one
+// position (e.g. "paso" after "Con" in a Para header) and is otherwise lexed
+// as an ordinary identifier, so it stays usable as a variable name.
+func Word(word string) Pattern[lexer.Token] {
+	return PatternFunc[lexer.Token](func(ctx *Context) Match[lexer.Token] {
+		start := ctx.Mark()
+		if !wordAt(ctx, 0, word) {
+			return Match[lexer.Token]{Kind: NoMatch, Start: start, End: start}
+		}
+		tok := *ctx.Peek()
+		ctx.Advance()
+		return Match[lexer.Token]{Kind: Matched, Value: tok, Start: start, End: ctx.Pos}
+	})
+}
+
 func Name() Pattern[string] {
 	return Map(Tok(lexer.IDENTIFIER), func(t lexer.Token) string {
 		return t.Value

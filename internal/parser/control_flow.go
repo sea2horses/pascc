@@ -188,7 +188,7 @@ func ForHeader() Pattern[Trio[ast.Stmt, ast.Expr, OptionalValue[ast.Expr]]] {
 		start,
 		Right(Kw(lexer.HASTA), Expected(Expression(), ExpectedExpression)),
 		Optional(Right(
-			Seq2(Kw(lexer.CON), Expected(Kw(lexer.PASO), ExpectedKeyword{Keyword: lexer.PASO})),
+			Seq2(Kw(lexer.CON), Expected(Word("paso"), ExpectedKeyword{Keyword: lexer.PASO})),
 			Expected(Expression(), ExpectedExpression),
 		)),
 	)
@@ -196,7 +196,7 @@ func ForHeader() Pattern[Trio[ast.Stmt, ast.Expr, OptionalValue[ast.Expr]]] {
 		Seq3(
 			start,
 			Right(
-				Seq2(Kw(lexer.CON), Expected(Kw(lexer.PASO), ExpectedKeyword{Keyword: lexer.PASO})),
+				Seq2(Kw(lexer.CON), Expected(Word("paso"), ExpectedKeyword{Keyword: lexer.PASO})),
 				Expected(Expression(), ExpectedExpression),
 			),
 			Right(Kw(lexer.HASTA), Expected(Expression(), ExpectedExpression)),

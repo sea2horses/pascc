@@ -127,6 +127,8 @@ func classify(tokens []lexer.Token, i int, functions map[string]bool) Class {
 		switch {
 		case i > 0 && isKeyword(tokens[i-1], lexer.COMO) && semantic.IsBuiltinTypeName(name):
 			return Type
+		case name == "paso" && i > 0 && isKeyword(tokens[i-1], lexer.CON):
+			return Keyword /* "Con Paso"; elsewhere paso is a plain name */
 		case functions[name]:
 			return Function
 		case analyzer.IsBuiltin(name):
