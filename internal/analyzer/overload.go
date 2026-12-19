@@ -187,20 +187,16 @@ func (a *Analyzer) finalizeFunctions() []*tast.Function {
 			typed := instance.typed
 			typed.Stmts = append(a.implicitDeclarations(typed.ImplicitSymbols, false), typed.Stmts...)
 			for _, symbol := range typed.ImplicitSymbols {
-				if infer, ok := semantic.Resolve(symbol.Type).(*semantic.InferType); ok && infer.Resolved == nil {
-					infer.Resolved = semantic.String_T{}
-				}
+				defaultInference(symbol.Type)
 			}
 			fnType := semantic.Resolve(instance.symbol.Type).(semantic.FunctionType)
 			for i, param := range fnType.Params {
-				if infer, ok := semantic.Resolve(param).(*semantic.InferType); ok && infer.Resolved == nil {
-					infer.Resolved = semantic.String_T{}
+				if defaultInference(param) {
 					a.warnf(decl.NodeSpan(), i18n.CannotInferParameter, decl.Arguments[i])
 				}
 			}
 			if decl.HasReturn {
-				if infer, ok := semantic.Resolve(fnType.Return).(*semantic.InferType); ok && infer.Resolved == nil {
-					infer.Resolved = semantic.String_T{}
+				if defaultInference(fnType.Return) {
 					a.warnf(decl.NodeSpan(), i18n.CannotInferReturn, decl.Name)
 				}
 			}
@@ -230,6 +226,19 @@ func (a *Analyzer) finalizeFunctions() []*tast.Function {
 		}
 	}
 	return functions
+}
+
+// defaultInference settles every inference left unresolved in t, including
+// the element type of an array, as Cadena. It reports whether it settled any.
+func defaultInference(t semantic.Type) bool {
+	switch t := semantic.Resolve(t).(type) {
+	case *semantic.InferType:
+		t.Resolved = semantic.String_T{}
+		return true
+	case semantic.ArrayType:
+		return defaultInference(t.Elem)
+	}
+	return false
 }
 
 func overloadSuffix(fnType semantic.FunctionType) string {
