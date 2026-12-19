@@ -1,6 +1,7 @@
 package generator
 
 import (
+	"fmt"
 	tast "pascc/internal/ast_typed"
 	"pascc/internal/utils"
 
@@ -37,15 +38,44 @@ func (g *Generator) genCase(c *tast.Case) *jen.Statement {
 	return jen.Case(values...).Block(g.genStatementBlock(c.Stmts)...)
 }
 
+// genSwitch emits a Go switch. PSeInt lets a value appear in more than one
+// case and the first one wins; Go rejects a repeated constant, so a literal
+// already handled by an earlier case is dropped, along with any case left
+// without values.
 func (g *Generator) genSwitch(s *tast.Switch) *jen.Statement {
-	cases := utils.Map(s.Cases, func(c *tast.Case) jen.Code { return g.genCase(c) })
+	seen := map[string]bool{}
+	var cases []jen.Code
+	for _, c := range s.Cases {
+		var values []jen.Code
+		for _, value := range c.Values {
+			code := g.generate(value)
+			if isLiteral(value) {
+				key := fmt.Sprintf("%#v", code)
+				if seen[key] {
+					continue
+				}
+				seen[key] = true
+			}
+			values = append(values, code)
+		}
+		if len(values) == 0 {
+			continue
+		}
+		cases = append(cases, jen.Case(values...).Block(g.genStatementBlock(c.Stmts)...))
+	}
 	if len(s.Default) != 0 {
 		cases = append(cases, jen.Default().Block(g.genStatementBlock(s.Default)...))
 	}
 
-	_switch := jen.Switch(g.generate(s.Base)).Block(cases...)
+	return jen.Switch(g.generate(s.Base)).Block(cases...)
+}
 
-	return _switch
+func isLiteral(e tast.TypedExpr) bool {
+	switch e.(type) {
+	case *tast.NumberLiteral, *tast.StringLiteral, *tast.BooleanLiteral, tast.BooleanLiteral:
+		return true
+	}
+	return false
 }
 
 func (g *Generator) genFor(f *tast.For) *jen.Statement {
