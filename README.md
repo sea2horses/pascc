@@ -58,6 +58,7 @@ Actualmente se soportan:
 - Paréntesis y precedencia de operadores.
 - Arreglos con `Dimensionar` y `Redimensionar`, en base 0 o base 1 (ver [Base de los arreglos](#base-de-los-arreglos)).
 - Ciclos `Para Cada elemento De arreglo`, donde la variable es una referencia al elemento.
+- Funciones y subprocesos con parámetros sin tipo, como en PSeInt: `Sumar(2, 5)` y `Sumar("a", "b")` usan la misma `Funcion Sumar(a, b)`. Se genera una versión por cada combinación de tipos, y una llamada cuyos tipos no tienen sentido en el cuerpo (`Sumar(3, "Hola")`) es un error de compilación.
 - Expresiones en lenguaje coloquial: `x es par`, `es impar`, `es positivo`, `es cero`, `es mayor que`, `es menor o igual que`, `es distinto de`, `es divisible por`, `es multiplo de`, etc.
 - Verificaciones en tiempo de compilación: conversiones de real a entero sin `Redon()`/`Trunc()` e índices fuera de rango.
 

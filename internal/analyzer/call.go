@@ -18,6 +18,12 @@ func (a *Analyzer) analyze_call(call *ast.Postfix, callable tast.TypedExpr) tast
 		}
 	}
 
+	if variable, ok := callable.(*tast.VariableExpr); ok {
+		if generic := a.generics[variable.Symbol]; generic != nil {
+			return a.analyze_user_call(call, variable, generic)
+		}
+	}
+
 	if len(call.Arguments) != len(fnType.Params) {
 		a.errorf(call.NodeSpan(), i18n.ArgCountMismatch, len(fnType.Params), len(call.Arguments))
 
@@ -26,11 +32,20 @@ func (a *Analyzer) analyze_call(call *ast.Postfix, callable tast.TypedExpr) tast
 		}
 	}
 
-	args := make([]tast.TypedExpr, 0, len(call.Arguments))
+	args := make([]tast.TypedExpr, len(call.Arguments))
+	for i, arg := range call.Arguments {
+		args[i] = a.analyze_expression(arg)
+	}
+	return a.bind_call(call, callable, fnType, args)
+}
+
+// bind_call checks already analyzed arguments against fnType's parameters.
+func (a *Analyzer) bind_call(call *ast.Postfix, callable tast.TypedExpr, fnType semantic.FunctionType, typedArgs []tast.TypedExpr) tast.TypedExpr {
+	args := make([]tast.TypedExpr, 0, len(typedArgs))
 	byReference := append([]bool(nil), fnType.ByReference...)
 
-	for i, arg := range call.Arguments {
-		typedArg := a.analyze_expression(arg)
+	for i, typedArg := range typedArgs {
+		arg := call.Arguments[i]
 		got := typedArg.Type()
 		isReference := i < len(byReference) && byReference[i]
 		if isReference {
@@ -48,7 +63,7 @@ func (a *Analyzer) analyze_call(call *ast.Postfix, callable tast.TypedExpr) tast
 		}
 
 		// This is EXACTLY the same target typing as assignment.
-		typedArg, ok = coerce_to(typedArg, fnType.Params[i])
+		typedArg, ok := coerce_to(typedArg, fnType.Params[i])
 		if !ok {
 			a.errorf(arg.NodeSpan(), i18n.ArgTypeMismatch, i+1, semantic.DisplayType(fnType.Params[i]), semantic.DisplayType(got))
 

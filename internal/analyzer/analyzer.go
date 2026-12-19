@@ -9,14 +9,18 @@ import (
 )
 
 type Analyzer struct {
-	scope           *semantic.Scope
-	type_table      *semantic.TypeTable
-	readInferences  []*semantic.InferType
-	implicit        []*semantic.Symbol
-	dimensioned     []*semantic.Symbol
-	currentReturn   *semantic.Symbol
-	implicitScope   *semantic.Scope
-	functionSymbols map[string]*semantic.Symbol
+	scope          *semantic.Scope
+	type_table     *semantic.TypeTable
+	readInferences []*semantic.InferType
+	implicit       []*semantic.Symbol
+	dimensioned    []*semantic.Symbol
+	currentReturn  *semantic.Symbol
+	implicitScope  *semantic.Scope
+	// globalScope holds builtins and the program's functions; the main
+	// algorithm and every function body get their own scope under it.
+	globalScope  *semantic.Scope
+	generics     map[*semantic.Symbol]*genericFunction
+	genericOrder []*genericFunction
 	// IndexBase is the requested array base; IndexBaseAuto deduces it.
 	IndexBase IndexBase
 	// Implicit numeric variables are typed by their first assignment. When a
@@ -41,7 +45,8 @@ func (a *Analyzer) analyzeOnce(program *ast.MainFunction) (*tast.MainFunction, [
 	a.readInferences = nil
 	a.implicit = nil
 	a.dimensioned = nil
-	a.functionSymbols = map[string]*semantic.Symbol{}
+	a.generics = map[*semantic.Symbol]*genericFunction{}
+	a.genericOrder = nil
 	a.DiagnosticEmitter = diagnostics.NewDiagnosticEmitter()
 
 	a.scope.Declare(
@@ -56,76 +61,23 @@ func (a *Analyzer) analyzeOnce(program *ast.MainFunction) (*tast.MainFunction, [
 
 	/* Builtins */
 	a.declare_builtins()
+	a.declareFunctions(program.Functions)
+	a.globalScope = a.scope
+	a.scope = semantic.NewScope(a.globalScope)
 	a.implicitScope = a.scope
-	for _, function := range program.Functions {
-		params := make([]semantic.Type, len(function.Arguments))
-		for i := range params {
-			params[i] = a.type_table.MakeInference()
-		}
-		result := semantic.Type(semantic.Void_T{})
-		if function.HasReturn {
-			result = a.type_table.MakeInference()
-		}
-		byReference := append([]bool(nil), function.ByReference...)
-		symbol := &semantic.Symbol{
-			Name: function.Name,
-			Kind: semantic.SymbolFunction,
-			Type: semantic.FunctionType{Params: params, ByReference: byReference, Return: result},
-		}
-		if !a.scope.Declare(symbol) {
-			a.errorf(function.NodeSpan(), i18n.FunctionAlreadyDeclared, function.Name)
-			continue
-		}
-		a.functionSymbols[semantic.NormalizeName(function.Name)] = symbol
-	}
 
+	// Functions are instantiated by the calls that reach them (see
+	// overload.go). One nobody calls is still analyzed, with its parameters
+	// left to inference; going last to first reaches callers before callees.
 	statements := a.analyze_statement_block(program.Stmts)
 	mainImplicit := a.implicit
 	a.implicit = nil
-	typedFunctions := make([]*tast.Function, 0, len(program.Functions))
-	// Analyze callers before callees where possible so calls in a function body
-	// can provide argument types to the functions they invoke.
-	for i := len(program.Functions) - 1; i >= 0; i-- {
-		function := program.Functions[i]
-		if a.functionSymbols[semantic.NormalizeName(function.Name)] == nil {
-			continue
-		}
-		typedFunctions = append(typedFunctions, a.analyze_function(function))
-	}
-	for left, right := 0, len(typedFunctions)-1; left < right; left, right = left+1, right-1 {
-		typedFunctions[left], typedFunctions[right] = typedFunctions[right], typedFunctions[left]
-	}
-	for _, function := range typedFunctions {
-		function.Stmts = append(a.implicitDeclarations(function.ImplicitSymbols, false), function.Stmts...)
-		for _, symbol := range function.ImplicitSymbols {
-			if infer, ok := semantic.Resolve(symbol.Type).(*semantic.InferType); ok && infer.Resolved == nil {
-				infer.Resolved = semantic.String_T{}
-			}
+	for i := len(a.genericOrder) - 1; i >= 0; i-- {
+		if generic := a.genericOrder[i]; len(generic.instances) == 0 {
+			a.instantiate(generic, nil)
 		}
 	}
-	for _, function := range program.Functions {
-		symbol := a.functionSymbols[semantic.NormalizeName(function.Name)]
-		if symbol == nil {
-			continue
-		}
-		fnType := semantic.Resolve(symbol.Type).(semantic.FunctionType)
-		for i, param := range fnType.Params {
-			if infer, ok := semantic.Resolve(param).(*semantic.InferType); ok && infer.Resolved == nil {
-				infer.Resolved = semantic.String_T{}
-				name := "argument"
-				if i < len(function.Arguments) {
-					name = function.Arguments[i]
-				}
-				a.warnf(function.NodeSpan(), i18n.CannotInferParameter, name)
-			}
-		}
-		if function.HasReturn {
-			if infer, ok := semantic.Resolve(fnType.Return).(*semantic.InferType); ok && infer.Resolved == nil {
-				infer.Resolved = semantic.String_T{}
-				a.warnf(function.NodeSpan(), i18n.CannotInferReturn, function.Name)
-			}
-		}
-	}
+	typedFunctions := a.finalizeFunctions()
 	for _, infer := range a.readInferences {
 		if infer.Resolved == nil {
 			infer.Resolved = semantic.String_T{}
@@ -154,16 +106,18 @@ func (a *Analyzer) analyzeOnce(program *ast.MainFunction) (*tast.MainFunction, [
 	return main, a.Diagnostics()
 }
 
-func (a *Analyzer) analyze_function(function *ast.Function) *tast.Function {
-	functionSymbol := a.functionSymbols[semantic.NormalizeName(function.Name)]
-	fnType := semantic.Resolve(functionSymbol.Type).(semantic.FunctionType)
+// analyze_function analyzes one instance of function, typed by symbol. It can
+// run in the middle of analyzing a caller, so it restores the caller's state.
+func (a *Analyzer) analyze_function(function *ast.Function, symbol *semantic.Symbol) *tast.Function {
+	fnType := semantic.Resolve(symbol.Type).(semantic.FunctionType)
 	previousScope := a.scope
 	previousImplicitScope := a.implicitScope
+	previousImplicit := a.implicit
 	previousReturn := a.currentReturn
 	previousFunction := a.currentFunction
 	a.currentFunction = semantic.NormalizeName(function.Name)
 	defer func() { a.currentFunction = previousFunction }()
-	functionScope := semantic.NewScope(previousScope)
+	functionScope := semantic.NewScope(a.globalScope)
 	a.scope = functionScope
 	a.implicitScope = functionScope
 	a.implicit = nil
@@ -217,7 +171,7 @@ func (a *Analyzer) analyze_function(function *ast.Function) *tast.Function {
 		}
 	}
 	implicitSymbols := a.implicit
-	a.implicit = nil
+	a.implicit = previousImplicit
 	a.scope = previousScope
 	a.implicitScope = previousImplicitScope
 	a.currentReturn = previousReturn

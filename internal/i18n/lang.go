@@ -102,6 +102,8 @@ const (
 	ArgCountMismatch
 	ArgMustBeVariable
 	ArgTypeMismatch
+	InvalidOverloadCall
+	TooManyOverloads
 	CaseTypeMismatch
 	ExpressionStatement
 	UnsupportedStatement
@@ -313,6 +315,8 @@ var catalog = map[Lang]map[Msg]string{
 		ArgCountMismatch:        "se esperaban %[1]d argumento(s), pero se pasaron %[2]d",
 		ArgMustBeVariable:       "el argumento %[1]d debe ser una variable modificable, porque el parámetro es Por Referencia",
 		ArgTypeMismatch:         "argumento %[1]d: se esperaba '%[2]s', pero se obtuvo '%[3]s'",
+		InvalidOverloadCall:     "'%[1]s' no es válida con argumentos (%[2]s)",
+		TooManyOverloads:        "'%[1]s' se llama con demasiadas combinaciones de tipos distintas",
 		CaseTypeMismatch:        "este caso es de tipo '%[1]s' y no se puede comparar con el valor del Segun, que es de tipo '%[2]s'",
 		ExpressionStatement:     "esta expresión no hace nada por sí sola; solo las llamadas a funciones pueden usarse como instrucción",
 		UnsupportedStatement:    "el compilador aún no soporta esta instrucción (%[1]T)",
@@ -520,6 +524,8 @@ var catalog = map[Lang]map[Msg]string{
 		ArgCountMismatch:        "expected %[1]d argument(s), but %[2]d were given",
 		ArgMustBeVariable:       "argument %[1]d must be a modifiable variable, because the parameter is Por Referencia",
 		ArgTypeMismatch:         "argument %[1]d: expected '%[2]s', but got '%[3]s'",
+		InvalidOverloadCall:     "'%[1]s' is not valid with arguments (%[2]s)",
+		TooManyOverloads:        "'%[1]s' is called with too many different argument type combinations",
 		CaseTypeMismatch:        "this case has type '%[1]s' and can't be compared with the Segun value, which has type '%[2]s'",
 		ExpressionStatement:     "this expression does nothing on its own; only function calls can be used as statements",
 		UnsupportedStatement:    "the compiler doesn't support this statement yet (%[1]T)",

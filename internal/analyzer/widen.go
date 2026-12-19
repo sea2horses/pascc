@@ -19,6 +19,7 @@ func (a *Analyzer) Analyze(program *ast.MainFunction) (*tast.MainFunction, []dia
 	a.widened = map[string]bool{}
 	for pass := 1; ; pass++ {
 		main, ds := a.analyzeOnce(program)
+		ds = dedupeDiagnostics(ds)
 		// Widening continues past errors so the static checks don't warn about
 		// real -> integer conversions that widening would have removed.
 		if pass == maxWideningPasses {
@@ -86,4 +87,19 @@ func (a *Analyzer) collectWidening(main *tast.MainFunction) []string {
 		walkStmts(function.Stmts, visit, func(tast.TypedExpr) {})
 	}
 	return found
+}
+
+// dedupeDiagnostics drops repeats of the same message at the same place. A
+// function body is analyzed once per instance (see overload.go), so anything
+// it reports that does not depend on the argument types comes up every time.
+func dedupeDiagnostics(ds []diagnostics.Diagnostic) []diagnostics.Diagnostic {
+	seen := map[diagnostics.Diagnostic]bool{}
+	out := ds[:0]
+	for _, d := range ds {
+		if !seen[d] {
+			seen[d] = true
+			out = append(out, d)
+		}
+	}
+	return out
 }
